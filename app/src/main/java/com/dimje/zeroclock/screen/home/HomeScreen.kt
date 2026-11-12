@@ -20,6 +20,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.Alignment
@@ -114,23 +117,25 @@ fun HomeScreen(
     onIntent: (HomeUiIntent) -> Unit,
 ) {
     val guideVisible = state.guideStep != null && !state.isLoading && state.errorMessage == null
+    var rootBounds by remember { mutableStateOf<Rect?>(null) }
+    LaunchedEffect(guideVisible, state.guideStep, rootBounds) {
+        val bounds = rootBounds ?: return@LaunchedEffect
+        if (guideVisible && state.guideStep == HomeGuideStep.STARS) {
+            onIntent(HomeUiIntent.GuideTargetMeasured(
+                HomeGuideStep.STARS,
+                Rect(
+                    bounds.left + bounds.width * 0.08f,
+                    bounds.top + bounds.height * 0.08f,
+                    bounds.right - bounds.width * 0.08f,
+                    bounds.top + bounds.height * 0.48f,
+                ),
+            ))
+        }
+    }
     BackHandler(enabled = guideVisible) { onIntent(HomeUiIntent.SkipGuide) }
     Box(
         modifier = Modifier.fillMaxSize().onGloballyPositioned {
-            if (guideVisible && state.guideStep == HomeGuideStep.STARS) {
-                val bounds = it.boundsInRoot()
-                onIntent(
-                    HomeUiIntent.GuideTargetMeasured(
-                        HomeGuideStep.STARS,
-                        Rect(
-                            bounds.left + bounds.width * 0.08f,
-                            bounds.top + bounds.height * 0.08f,
-                            bounds.right - bounds.width * 0.08f,
-                            bounds.top + bounds.height * 0.48f,
-                        ),
-                    ),
-                )
-            }
+            rootBounds = it.boundsInRoot()
         },
     ) {
         Box(
