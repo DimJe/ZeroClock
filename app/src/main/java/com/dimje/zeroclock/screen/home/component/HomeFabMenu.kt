@@ -77,7 +77,7 @@ fun HomeFabMenu(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 HomeMenuFab(
-                    if (hasTodayEntry) "오늘 얘기 보기" else "털어놓기",
+                    if (hasTodayEntry) "오늘 얘기" else "털어놓기",
                     ImageVector.vectorResource(R.drawable.ic_chat_bubble),
                     modifier = Modifier.onGloballyPositioned {
                         targetBounds[HomeGuideStep.WRITE] = it.boundsInRoot()
