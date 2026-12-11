@@ -5,11 +5,18 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.onNodeWithTag
 import com.dimje.zeroclock.screen.home.component.HomeFabMenu
@@ -22,6 +29,36 @@ import org.junit.Test
 class HomeScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun 안내_단계가_바뀌면_메뉴_버튼의_실제_위치를_다시_전달한다() {
+        val step = mutableStateOf(HomeGuideStep.WRITE)
+        val measurements = mutableStateListOf<HomeUiIntent.GuideTargetMeasured>()
+        composeRule.setContent {
+            ZeroClockTheme {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
+                    HomeFabMenu(
+                        expanded = true,
+                        hasTodayEntry = false,
+                        guideStep = step.value,
+                        onIntent = { if (it is HomeUiIntent.GuideTargetMeasured) measurements.add(it) },
+                    )
+                }
+            }
+        }
+
+        for ((target, label) in listOf(
+            HomeGuideStep.WRITE to "털어놓기",
+            HomeGuideStep.CALENDAR to "지난 얘기",
+            HomeGuideStep.ANALYSIS to "들여다보기",
+        )) {
+            composeRule.runOnUiThread { step.value = target }
+            composeRule.waitUntil(5_000) { measurements.any { it.step == target && it.bounds.width > 0f && it.bounds.height > 0f } }
+            val measured = measurements.last { it.step == target }.bounds
+            val button = composeRule.onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            assertTrue("$label 강조 영역이 실제 버튼과 겹쳐야 합니다", measured.overlaps(button))
+        }
+    }
 
     @Test
     fun 닫기_버튼을_누르면_메뉴가_즉시_제거되지_않고_점진적으로_접힌다() {
@@ -47,7 +84,7 @@ class HomeScreenTest {
         composeRule.mainClock.advanceTimeBy(400)
         val closedHeight = height()
         assertTrue("닫는 도중에는 펼침과 닫힘 사이의 높이를 유지해야 합니다", middleHeight > closedHeight && middleHeight < expandedHeight)
-        composeRule.onNodeWithText("마음 분석").assertDoesNotExist()
+        composeRule.onNodeWithText("들여다보기").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("메뉴 열기").assertIsDisplayed()
     }
 
@@ -69,6 +106,7 @@ class HomeScreenTest {
         }
         composeRule.onNodeWithText("5 / 5").assertIsDisplayed()
         composeRule.onNodeWithText("내려놓은 마음이 별빛이 돼요").assertIsDisplayed()
+        composeRule.waitUntil(5_000) { intents.any { it is HomeUiIntent.GuideTargetMeasured && it.step == HomeGuideStep.STARS } }
         composeRule.onNodeWithText("다음").assertDoesNotExist()
         composeRule.onNodeWithText("시작하기").performClick()
         assertEquals(
@@ -133,5 +171,30 @@ class HomeScreenTest {
         composeRule.onNodeWithText("다시 시도").performClick()
 
         assertEquals(listOf(HomeUiIntent.Retry), intents)
+    }
+
+    @Test
+    fun 글꼴이_커도_온보딩_버튼에_스크롤해_접근할_수_있다() {
+        val intents = mutableListOf<HomeUiIntent>()
+        composeRule.setContent {
+            val currentDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(currentDensity.density, fontScale = 2f),
+            ) {
+                ZeroClockTheme {
+                    Box(Modifier.size(width = 360.dp, height = 640.dp)) {
+                        HomeScreen(
+                            state = HomeUiState(isLoading = false, guideStep = HomeGuideStep.MENU),
+                            onIntent = intents::add,
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("다음").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("건너뛰기").performScrollTo().assertIsDisplayed().performClick()
+
+        assertEquals(listOf(HomeUiIntent.NextGuide, HomeUiIntent.SkipGuide), intents.filterNot { it is HomeUiIntent.GuideTargetMeasured })
     }
 }

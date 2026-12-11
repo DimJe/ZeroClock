@@ -20,3 +20,8 @@ local.properties
 
 # Firebase 환경 설정은 CI Secret으로 전달합니다.
 google-services.json
+
+# Play 배포 인증 파일은 저장소에 포함하지 않습니다.
+*.jks
+*.keystore
+play-service-account*.json
